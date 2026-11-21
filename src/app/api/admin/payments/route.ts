@@ -6,7 +6,6 @@ import { requireAdmin } from "@/lib/auth/requireAdmin";
 const createPaymentSchema = z.object({
   subscriptionId: z.string().uuid(),
   amount: z.number().min(0).max(10000000),
-  currency: z.string().trim().length(3).default("SAR"),
 });
 
 export async function POST(request: Request) {
@@ -27,7 +26,7 @@ export async function POST(request: Request) {
     subscription_id: subscription.id,
     venue_id: subscription.venue_id,
     amount: input.data.amount,
-    currency: input.data.currency.toUpperCase(),
+    currency: "USD",
     gateway: "manual",
     status: "pending",
   });

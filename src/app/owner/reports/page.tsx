@@ -79,7 +79,7 @@ export default async function OwnerReportsPage() {
             <Card key={booking.id}>
               <div className="flex flex-wrap justify-between gap-2">
                 <h2 className="font-bold">{booking.event_date} · {booking.start_time.slice(0, 5)}</h2>
-                <span className="text-sm text-stone-500">{bookingGuests.length} مدعوًا · {paidGiftTotal.toLocaleString("ar-SA")} ر.س هدايا</span>
+                <span className="text-sm text-stone-500">{bookingGuests.length} مدعوًا · <span dir="ltr">{new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(paidGiftTotal)}</span> هدايا</span>
               </div>
               {bookingGuests.length ? <div className="mt-4 divide-y">{bookingGuests.map((guest) => {
                 const logs = logsByGuest.get(guest.id) ?? [];

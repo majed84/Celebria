@@ -45,7 +45,7 @@ export async function GET() {
     : { data: [], error: null };
   if (logsError) throw new Error(`تعذر تحميل سجلات الدخول: ${logsError.message}`);
 
-  const headers = ["تاريخ الحفل", "وقت الحفل", "اسم الضيف", "وقت تسجيل الدخول", "إجمالي الهدايا المدفوعة"];
+  const headers = ["تاريخ الحفل", "وقت الحفل", "اسم الضيف", "وقت تسجيل الدخول", "إجمالي الهدايا المدفوعة (USD)"];
   const rows = [headers.map(csvCell).join(",")];
   for (const booking of bookings ?? []) {
     const paidTotal = (gifts ?? [])

@@ -66,7 +66,7 @@ export async function POST(request: Request) {
       CustomerEmail: input.data.email,
       NotificationOption: "EML",
       InvoiceValue: input.data.amount,
-      DisplayCurrencyIso: "SAR",
+      DisplayCurrencyIso: "USD",
       CallBackUrl: `${appUrl}/gift/result`,
       ErrorUrl: `${appUrl}/gift/result?status=failed`,
       UserDefinedField: gift.gift_id,

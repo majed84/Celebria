@@ -139,7 +139,7 @@ export default async function GroomPage({ searchParams }: GroomPageProps) {
       {pastEvent ? (
         <section className="mt-8 grid gap-4 md:grid-cols-3">
           <Card><h2 className="font-bold">الحضور</h2><p className="mt-2 text-2xl font-bold">{attendance?.length ?? 0}</p>{attendance?.map((row, index) => <p key={row.id} className="mt-2 text-sm">{index + 1}. {String((row.guest as { name?: string } | null)?.name ?? "ضيف")} — {new Date(row.scanned_at).toLocaleTimeString("ar-SA")}</p>)}</Card>
-          {giftsEnabled ? <Card><h2 className="font-bold">إجمالي النقوط المدفوعة</h2><p className="mt-2 text-2xl font-bold">{paidTotal.toLocaleString("ar-SA")} ر.س</p></Card> : null}
+          {giftsEnabled ? <Card><h2 className="font-bold">إجمالي النقوط المدفوعة</h2><p className="mt-2 text-2xl font-bold" dir="ltr">{new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(paidTotal)}</p></Card> : null}
           <Card><h2 className="font-bold">التهاني</h2>{congratulations?.length ? congratulations.map((item) => <p key={item.id} className="mt-2 text-sm">{item.text}</p>) : <p className="mt-2 text-sm text-stone-500">لا توجد تهانٍ بعد.</p>}</Card>
         </section>
       ) : null}

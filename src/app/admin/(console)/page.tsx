@@ -57,7 +57,7 @@ export default async function AdminDashboardPage() {
       <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card><p className="text-sm text-stone-500">إجمالي الصالات</p><p className="mt-2 text-3xl font-bold">{venueCount ?? 0}</p></Card>
         <Card><p className="text-sm text-stone-500">الاشتراكات النشطة</p><p className="mt-2 text-3xl font-bold">{activeCount ?? 0}</p></Card>
-        <Card><p className="text-sm text-stone-500">إيرادات هذا الشهر</p><p className="mt-2 text-3xl font-bold">{monthRevenue.toLocaleString("ar-SA")} ر.س</p></Card>
+        <Card><p className="text-sm text-stone-500">إيرادات هذا الشهر</p><p className="mt-2 text-3xl font-bold" dir="ltr">{new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(monthRevenue)}</p></Card>
         <Card><p className="text-sm text-stone-500">تجديدات خلال 7 أيام</p><p className="mt-2 text-3xl font-bold">{renewalCount ?? 0}</p></Card>
       </section>
       <Card className="mt-6"><h2 className="font-bold">الإيرادات الشهرية</h2><RevenueChart data={chartData} /></Card>

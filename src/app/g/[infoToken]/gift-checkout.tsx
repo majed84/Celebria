@@ -45,7 +45,7 @@ export function GiftCheckout({ infoToken }: GiftCheckoutProps) {
     <form action={submit} className="mt-4 grid gap-3">
       <label className="text-sm">اسم المرسل<input name="name" required maxLength={120} className="mt-1 w-full rounded-lg border p-2" /></label>
       <label className="text-sm">البريد الإلكتروني<input name="email" type="email" required className="mt-1 w-full rounded-lg border p-2" /></label>
-      <label className="text-sm">قيمة الهدية (ر.س)<input name="amount" type="number" min={1} max={100000} step="0.01" required className="mt-1 w-full rounded-lg border p-2" /></label>
+      <label className="text-sm">قيمة الهدية (USD)<input name="amount" type="number" min={1} max={100000} step="0.01" required className="mt-1 w-full rounded-lg border p-2" /></label>
       {message ? <p role="alert" className="text-sm text-red-700">{message}</p> : null}
       <button disabled={busy} className="rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white disabled:opacity-60">
         {busy ? "جارٍ تجهيز رابط الدفع..." : "المتابعة إلى الدفع الآمن"}

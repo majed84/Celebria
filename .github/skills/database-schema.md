@@ -78,3 +78,8 @@
 - لا يمكن لأي مستخدم بدور venue_owner/groom/scanner قراءة جداول celebria_admins أو celebria_plans أو celebria_subscriptions أو celebria_venue_features أو celebria_admin_audit_log.
 - RLS: policy "admin_only" باستخدام دالة is_admin() تتحقق من وجود صف في celebria_admins لـ auth.uid().
 - venue_owner يستطيع فقط **قراءة** خطته الحالية وحالة اشتراكه (subscription of his venue_id) — لا تعديل.
+## مكان سياسات RLS
+كل سياسات RLS تُكتب في `supabase/migrations/*.sql` وليس في كود TypeScript.
+- 0002_rls_core.sql: عزل الصالات/الحجوزات/الضيوف.
+- 0004_rls_admin.sql: عزل منصة الإدارة.
+كل migration جديد يعدل RLS يجب أن ينشأ عبر `supabase migration new <name>`.

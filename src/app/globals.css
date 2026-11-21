@@ -25,3 +25,22 @@ select,
 textarea {
   font: inherit;
 }
+
+@media print {
+  body.printing-invoice * {
+    visibility: hidden !important;
+  }
+
+  body.printing-invoice [data-print-invoice],
+  body.printing-invoice [data-print-invoice] * {
+    visibility: visible !important;
+  }
+
+  body.printing-invoice [data-print-invoice] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+  }
+}

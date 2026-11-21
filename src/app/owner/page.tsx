@@ -3,11 +3,12 @@ import { redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
 import { resolveVenueFeature } from "@/lib/features/resolve";
-import { ownerLogin, ownerSignup, createVenue, createBookingSlot, bookSlot, createScanner } from "./actions";
-import { WeeklyCalendar } from "./weekly-calendar";
+import { ownerLogin, ownerSignup, createVenue, createScanner } from "./actions";
+import { MonthlyCalendar } from "./monthly-calendar";
+import { VenueLocationPicker } from "./venue-location-picker";
 
 type OwnerPageProps = {
-  searchParams: Promise<{ error?: string; confirm?: string; setup?: string }>;
+  searchParams: Promise<{ error?: string; confirm?: string; setup?: string; month?: string }>;
 };
 
 const errorMessages: Record<string, string> = {
@@ -32,6 +33,12 @@ const subscriptionLabels: Record<string, string> = {
 
 export default async function OwnerPage({ searchParams }: OwnerPageProps) {
   const params = await searchParams;
+  const requestedMonth = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : null;
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const month = requestedMonth ?? currentMonth;
+  const monthStart = `${month}-01`;
+  const [year, monthNumber] = month.split("-").map(Number);
+  const nextMonthStart = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 10);
   const supabase = await createClient();
   const {
     data: { user },
@@ -43,7 +50,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
         <section>
           <Link href="/" className="text-sm font-bold text-brand-600">Celebria</Link>
           <h1 className="mt-4 text-3xl font-bold">إدارة صالتك تبدأ هنا</h1>
-          <p className="mt-3 leading-7 text-stone-600">أنشئ حسابًا لإدارة المواعيد والحجوزات.</p>
+          <p className="mt-3 leading-7 text-stone-600">أنشئ حسابًا لإدارة الصالة وموقعها ومواعيدها واشتراكها.</p>
           {params.confirm ? (
             <p className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
               أرسلنا رسالة تحقق إلى بريدك. بعد تأكيده، سجّل الدخول وأكمل بيانات الصالة.
@@ -64,10 +71,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
               <input name="email" type="email" required placeholder="البريد الإلكتروني" className="rounded-lg border p-2.5" />
               <input name="password" type="password" required minLength={8} placeholder="كلمة المرور (8 أحرف على الأقل)" className="rounded-lg border p-2.5" />
               <input name="max_capacity" type="number" min={1} max={10000} required placeholder="السعة القصوى بالكراسي" className="rounded-lg border p-2.5" />
-              <div className="grid grid-cols-2 gap-3">
-                <input name="location_lat" type="number" step="any" min={-90} max={90} placeholder="خط العرض" className="rounded-lg border p-2.5" />
-                <input name="location_lng" type="number" step="any" min={-180} max={180} placeholder="خط الطول" className="rounded-lg border p-2.5" />
-              </div>
+              <VenueLocationPicker />
               <button className="rounded-lg bg-brand-600 p-2.5 font-semibold text-white">إنشاء الحساب</button>
             </form>
           </Card>
@@ -101,8 +105,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
           <form action={createVenue} className="mt-5 grid gap-3">
             <input name="name" required minLength={2} placeholder="اسم الصالة" className="rounded-lg border p-2.5" />
             <input name="max_capacity" type="number" min={1} max={10000} required placeholder="السعة القصوى" className="rounded-lg border p-2.5" />
-            <input name="location_lat" type="number" step="any" min={-90} max={90} placeholder="خط العرض" className="rounded-lg border p-2.5" />
-            <input name="location_lng" type="number" step="any" min={-180} max={180} placeholder="خط الطول" className="rounded-lg border p-2.5" />
+            <VenueLocationPicker />
             <button className="rounded-lg bg-brand-600 p-2.5 font-semibold text-white">حفظ بيانات الصالة</button>
           </form>
         </Card>
@@ -116,8 +119,8 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
         .from("celebria_bookings")
         .select("id, event_date, start_time, end_time, status, groom_id")
         .eq("venue_id", venue.id)
-        .gte("event_date", new Date().toISOString().slice(0, 10))
-        .lte("event_date", new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10))
+        .gte("event_date", monthStart)
+        .lt("event_date", nextMonthStart)
         .order("event_date")
         .order("start_time"),
       supabase.from("celebria_bookings").select("id", { count: "exact", head: true }).eq("venue_id", venue.id),
@@ -143,9 +146,12 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
           <h1 className="mt-1 text-3xl font-bold">{venue.name}</h1>
           <p className="mt-1 text-stone-600">لوحة إدارة الصالة</p>
         </div>
-        <form action={async () => { "use server"; const client = await createClient(); await client.auth.signOut(); redirect("/owner"); }}>
-          <button className="rounded-lg border px-4 py-2 text-sm">تسجيل الخروج</button>
-        </form>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/owner/settings" className="rounded-lg border px-4 py-2 text-sm font-semibold">إعدادات الصالة والاشتراك</Link>
+          <form action={async () => { "use server"; const client = await createClient(); await client.auth.signOut(); redirect("/owner"); }}>
+            <button className="rounded-lg border px-4 py-2 text-sm">تسجيل الخروج</button>
+          </form>
+        </div>
       </header>
       {showBanner ? (
         <p className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
@@ -155,23 +161,17 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
       {venue.status === "suspended" ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{errorMessages.suspended}</p> : null}
       {params.error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{errorMessages[params.error] ?? "تعذر إكمال العملية."}</p> : null}
       <section className="mt-6 grid gap-4 sm:grid-cols-3">
-        <Card><p className="text-sm text-stone-500">الحجوزات القادمة خلال أسبوع</p><p className="mt-2 text-3xl font-bold">{bookings?.filter((item) => item.status === "booked").length ?? 0}</p></Card>
+        <Card><p className="text-sm text-stone-500">الحجوزات هذا الشهر</p><p className="mt-2 text-3xl font-bold">{bookings?.filter((item) => item.status === "booked").length ?? 0}</p></Card>
         <Card><p className="text-sm text-stone-500">إجمالي المواعيد المسجلة</p><p className="mt-2 text-3xl font-bold">{totalBookings ?? 0}</p></Card>
         <Card><p className="text-sm text-stone-500">حالة الاشتراك</p><p className="mt-2 text-xl font-bold">{subscription ? subscriptionLabels[subscription.status] ?? "غير معروف" : "غير مشترك"}</p></Card>
       </section>
       <section className="mt-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold">المواعيد خلال الأسبوع القادم</h2>
+          <h2 className="text-xl font-bold">تقويم الصالة الشهري</h2>
           {exportEnabled ? <a href="/api/owner/reports/export" className="rounded-lg border px-4 py-2 text-sm font-semibold">تصدير التقارير</a> : null}
         </div>
         <Card>
-          <form action={createBookingSlot} className="mb-5 grid gap-3 sm:grid-cols-4">
-            <label className="text-sm">التاريخ<input name="event_date" type="date" required className="mt-1 w-full rounded-lg border p-2" /></label>
-            <label className="text-sm">من<input name="start_time" type="time" required className="mt-1 w-full rounded-lg border p-2" /></label>
-            <label className="text-sm">إلى<input name="end_time" type="time" required className="mt-1 w-full rounded-lg border p-2" /></label>
-            <button className="self-end rounded-lg bg-brand-600 p-2 font-semibold text-white">إضافة موعد متاح</button>
-          </form>
-          <WeeklyCalendar bookings={bookings ?? []} venueId={venue.id} realtimeEnabled={realtimeEnabled} appUrl={process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"} bookAction={bookSlot} />
+          <MonthlyCalendar bookings={bookings ?? []} month={month} venueId={venue.id} realtimeEnabled={realtimeEnabled} />
         </Card>
       </section>
       <section className="mt-8 grid gap-4 md:grid-cols-2">

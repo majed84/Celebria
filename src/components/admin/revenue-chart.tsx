@@ -22,7 +22,7 @@ export function RevenueChart({ data }: RevenueChartProps) {
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="month" />
           <YAxis />
-          <Tooltip formatter={(value) => [`${Number(value).toLocaleString("ar-SA")} ر.س`, "الإيراد"]} />
+          <Tooltip formatter={(value) => [new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value)), "الإيراد"]} />
           <Line type="monotone" dataKey="revenue" stroke="#8f3945" strokeWidth={3} />
         </LineChart>
       </ResponsiveContainer>

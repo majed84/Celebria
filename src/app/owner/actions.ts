@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { resolveVenueFeature } from "@/lib/features/resolve";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,6 +11,14 @@ const venueSchema = z.object({
   max_capacity: z.coerce.number().int().min(1).max(10000),
   location_lat: z.coerce.number().min(-90).max(90).optional(),
   location_lng: z.coerce.number().min(-180).max(180).optional(),
+}).superRefine((venue, context) => {
+  if ((venue.location_lat === undefined) !== (venue.location_lng === undefined)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "يجب تحديد خط العرض والطول معًا.",
+      path: ["location_lat"],
+    });
+  }
 });
 
 export async function ownerSignup(formData: FormData) {
@@ -98,147 +105,6 @@ export async function createVenue(formData: FormData) {
     redirect("/owner?error=venue");
   }
   redirect("/owner");
-}
-
-export async function createBookingSlot(formData: FormData) {
-  const date = z.string().date().safeParse(String(formData.get("event_date") ?? ""));
-  const start = z.string().regex(/^\d{2}:\d{2}$/).safeParse(String(formData.get("start_time") ?? ""));
-  const end = z.string().regex(/^\d{2}:\d{2}$/).safeParse(String(formData.get("end_time") ?? ""));
-  if (!date.success || !start.success || !end.success || end.data <= start.data) {
-    redirect("/owner?error=slot");
-  }
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect("/owner");
-  }
-  const { data: venue, error: venueError } = await supabase
-    .from("celebria_venues")
-    .select("id, status")
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (venueError) {
-    throw new Error(`تعذر تحميل بيانات الصالة: ${venueError.message}`);
-  }
-  if (!venue) {
-    redirect("/owner?setup=1");
-  }
-  if (venue.status !== "active") {
-    redirect("/owner?error=suspended");
-  }
-  const { error } = await supabase.from("celebria_bookings").insert({
-    venue_id: venue.id,
-    event_date: date.data,
-    start_time: start.data,
-    end_time: end.data,
-  });
-  if (error?.message.includes("ميزة إدارة المواعيد غير متاحة في الاشتراك الحالي")) {
-    redirect("/owner?error=feature");
-  }
-  if (error) {
-    redirect("/owner?error=slot");
-  }
-  revalidatePath("/owner");
-}
-
-export async function bookSlot(formData: FormData) {
-  const input = z
-    .object({
-      booking_id: z.string().uuid(),
-      groom_name: z.string().trim().min(2).max(120),
-      phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/),
-      password: z.string().min(8).max(72),
-    })
-    .safeParse({
-      booking_id: formData.get("booking_id"),
-      groom_name: formData.get("groom_name"),
-      phone: formData.get("phone"),
-      password: formData.get("password"),
-    });
-  if (!input.success) {
-    redirect("/owner?error=groom");
-  }
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect("/owner");
-  }
-  const { data: venue, error: venueError } = await supabase
-    .from("celebria_venues")
-    .select("id, status")
-    .eq("owner_id", user.id)
-    .maybeSingle();
-  if (venueError) {
-    throw new Error(`تعذر تحميل بيانات الصالة: ${venueError.message}`);
-  }
-  if (!venue) {
-    redirect("/owner?setup=1");
-  }
-  if (venue.status !== "active") {
-    redirect("/owner?error=suspended");
-  }
-  if (!(await resolveVenueFeature(supabase, venue.id, "realtime_calendar"))) {
-    redirect("/owner?error=feature");
-  }
-
-  const admin = createAdminClient();
-  const { data: booking, error: bookingError } = await admin
-    .from("celebria_bookings")
-    .select("id, status")
-    .eq("id", input.data.booking_id)
-    .eq("venue_id", venue.id)
-    .maybeSingle();
-  if (bookingError) {
-    throw new Error(`تعذر التحقق من الموعد: ${bookingError.message}`);
-  }
-  if (!booking || booking.status !== "available") {
-    redirect("/owner?error=taken");
-  }
-
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    phone: input.data.phone,
-    phone_confirm: true,
-    password: input.data.password,
-    user_metadata: { full_name: input.data.groom_name },
-  });
-  if (createError || !created.user) {
-    redirect("/owner?error=groom");
-  }
-
-  const { error: groomError } = await admin.from("celebria_grooms").insert({
-    id: created.user.id,
-    phone: input.data.phone,
-    venue_id: venue.id,
-  });
-  if (groomError) {
-    const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);
-    if (cleanupError) {
-      throw new Error(`تعذر إنشاء ملف العريس أو تنظيف الحساب الجزئي: ${cleanupError.message}`);
-    }
-    redirect("/owner?error=groom");
-  }
-
-  const { data: reserved, error: reserveError } = await admin
-    .from("celebria_bookings")
-    .update({ groom_id: created.user.id, status: "booked" })
-    .eq("id", booking.id)
-    .eq("venue_id", venue.id)
-    .eq("status", "available")
-    .select("id")
-    .maybeSingle();
-  if (reserveError || !reserved) {
-    const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);
-    if (cleanupError) {
-      throw new Error(`تعذر حجز الموعد أو تنظيف الحساب الجزئي: ${cleanupError.message}`);
-    }
-    redirect("/owner?error=taken");
-  }
-  revalidatePath("/owner");
 }
 
 export async function createScanner(formData: FormData) {
