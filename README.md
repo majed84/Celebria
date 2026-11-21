@@ -6,7 +6,7 @@ Celebria نظام SaaS عربي متعدد المستأجرين لإدارة ص�
 
 1. ثبّت Node.js 20 أو أحدث وأنشئ مشروع Supabase.
 2. انسخ `.env.example` إلى `.env.local` وأدخل `NEXT_PUBLIC_SUPABASE_URL` و`NEXT_PUBLIC_SUPABASE_ANON_KEY` و`SUPABASE_SERVICE_ROLE_KEY` على الخادم فقط.
-3. نفّذ ملفات `supabase/migrations` بالترتيب في SQL Editor الخاص بـ Supabase. تحتاج جدولة انتهاء الاشتراكات إلى امتدادي `pg_cron` و`pg_net`.
+3. أضف أسرار المستودع التالية من **GitHub → Settings → Secrets and variables → Actions**: `SUPABASE_ACCESS_TOKEN` (رمز وصول Supabase)، و`SUPABASE_DB_PASSWORD` (كلمة مرور قاعدة البيانات)، و`SUPABASE_PROJECT_ID` (معرّف المشروع). عند دفع ملف هجرة إلى فرع `master`، يطبق GitHub Actions الهجرات المعلقة تلقائيًا عبر Supabase CLI. يمكن أيضًا تشغيله يدويًا من تبويب **Actions**. تتطلب جدولة انتهاء الاشتراكات امتدادي `pg_cron` و`pg_net`.
 4. فعّل تسجيل البريد/كلمة المرور والهاتف/كلمة المرور في Supabase Auth، وضع بريد المسؤول الأول وكلمة مروره في `SUPER_ADMIN_EMAIL` و`SUPER_ADMIN_PASSWORD`، أو استخدم مستخدمًا موجودًا عبر `SUPER_ADMIN_USER_ID`.
 5. شغّل `npm install` ثم `npm run seed:admin`. ينشئ الأمر الخطط الافتراضية الثلاثة، وينشئ مستخدم Auth الأول عند الحاجة، ثم يضيفه إلى جدول المسؤولين. لا يوجد تسجيل عام للمسؤولين.
 6. شغّل التطبيق عبر `npm run dev` وافتح `http://localhost:3000`.
@@ -14,6 +14,10 @@ Celebria نظام SaaS عربي متعدد المستأجرين لإدارة ص�
 ## انتهاء الاشتراكات
 
 انشر `supabase/functions/expire-subscriptions` عبر Supabase CLI، واضبط أسرار الدالة `SUPABASE_URL` و`SUPABASE_SERVICE_ROLE_KEY`. قبل تشغيل وظيفة الجدولة، أضف في Supabase Vault سرّين باسم `celebria_expire_function_url` (رابط الدالة) و`celebria_service_role_key` (مفتاح الخدمة). تنشئ الهجرة مهمة يومية عند الساعة 02:00 UTC.
+
+## تحديث مخطط قاعدة البيانات
+
+لا تعدّل ملفات الهجرة التي سبق تطبيقها. لكل تغيير جديد في الجداول أو الأعمدة، أضف ملف SQL جديدًا برقم تالٍ داخل `supabase/migrations`، مثل `0003_add_column.sql`، ثم ادفع التغيير إلى `master`. تُنفذ الهجرات بالتسلسل مرة واحدة حسب سجل Supabase. اكتب تغييرات الحذف صراحةً في الهجرة وراجعها بعناية، لأنها قد تحذف بيانات موجودة. لا تُشغّل الهجرات من بدء التطبيق؛ تُشغّل مرة واحدة بواسطة GitHub Actions لتجنب تعارض نسخ التطبيق المتعددة.
 
 ## الدفع
 
