@@ -126,8 +126,10 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
   if (bookingsError || countError || subscriptionError) {
     throw new Error(`تعذر تحميل مؤشرات الصالة: ${bookingsError?.message ?? countError?.message ?? subscriptionError?.message}`);
   }
-  const exportEnabled = await resolveVenueFeature(supabase, venue.id, "reports_export");
-  const realtimeEnabled = await resolveVenueFeature(supabase, venue.id, "realtime_calendar");
+  const [exportEnabled, realtimeEnabled] = await Promise.all([
+    resolveVenueFeature(supabase, venue.id, "reports_export"),
+    resolveVenueFeature(supabase, venue.id, "realtime_calendar"),
+  ]);
   const daysToEnd = subscription
     ? Math.ceil((new Date(`${subscription.current_period_end}T00:00:00`).getTime() - Date.now()) / 86400000)
     : null;

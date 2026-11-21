@@ -128,15 +128,15 @@ export async function createBookingSlot(formData: FormData) {
   if (venue.status !== "active") {
     redirect("/owner?error=suspended");
   }
-  if (!(await resolveVenueFeature(supabase, venue.id, "realtime_calendar"))) {
-    redirect("/owner?error=feature");
-  }
   const { error } = await supabase.from("celebria_bookings").insert({
     venue_id: venue.id,
     event_date: date.data,
     start_time: start.data,
     end_time: end.data,
   });
+  if (error?.message.includes("ميزة إدارة المواعيد غير متاحة في الاشتراك الحالي")) {
+    redirect("/owner?error=feature");
+  }
   if (error) {
     redirect("/owner?error=slot");
   }
