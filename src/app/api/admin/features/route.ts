@@ -15,10 +15,10 @@ const inputSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const input = inputSchema.safeParse(await request.json());
   if (!input.success) return NextResponse.json({ error: "بيانات تفعيل الميزة غير صالحة." }, { status: 400 });
-  const { data: plan, error: planError } = await supabase
+  const { data: plan, error: planError } = await db
     .from("celebria_plans")
     .select("id, features")
     .eq("id", input.data.planId)
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   if (!plan) return NextResponse.json({ error: "الخطة غير موجودة." }, { status: 404 });
   const features = normalizeFeatureMap(plan.features);
   features[input.data.featureKey] = input.data.enabled;
-  const { error } = await supabase.from("celebria_plans").update({ features }).eq("id", plan.id);
+  const { error } = await db.table("celebria_plans").update({ features }).eq("id", plan.id);
   if (error) throw new Error(`تعذر تحديث مزايا الخطة: ${error.message}`);
   revalidatePath("/admin/features");
   revalidatePath("/admin/plans");

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/client";
+import { createDatabaseClient } from "@/lib/db/client";
 
 const checkoutSchema = z.object({
   infoToken: z.string().uuid(),
@@ -30,8 +30,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "بوابة الدفع غير مهيأة حاليًا." }, { status: 503 });
   }
 
-  const supabase = await createClient();
-  const { data: invitationRows, error: invitationError } = await supabase.rpc(
+  const db = await createDatabaseClient();
+  const { data: invitationRows, error: invitationError } = await db.call(
     "celebria_guest_invitation",
     { p_info_token: input.data.infoToken },
   );
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "ميزة استقبال الهدايا غير متاحة لهذه الصالة." }, { status: 403 });
   }
 
-  const { data: gifts, error: giftError } = await supabase.rpc("celebria_create_gift", {
+  const { data: gifts, error: giftError } = await db.call("celebria_create_gift", {
     p_info_token: input.data.infoToken,
     p_amount: input.data.amount,
     p_message: null,
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
   const gatewayBody: unknown = await response.json();
   const parsedGateway = gatewayResponseSchema.safeParse(gatewayBody);
   if (!response.ok || !parsedGateway.success || !parsedGateway.data.IsSuccess || !parsedGateway.data.Data) {
-    const admin = createAdminClient();
+    const admin = createServiceClient();
     const { error: updateError } = await admin
       .from("celebria_gifts")
       .update({ payment_status: "failed" })
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "تعذر بدء الدفع لدى مزود الخدمة." }, { status: 502 });
   }
 
-  const admin = createAdminClient();
+  const admin = createServiceClient();
   const { error: updateError } = await admin
     .from("celebria_gifts")
     .update({

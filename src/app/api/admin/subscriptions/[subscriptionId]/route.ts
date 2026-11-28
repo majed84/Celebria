@@ -12,12 +12,12 @@ const requestSchema = z.discriminatedUnion("action", [
 type RouteContext = { params: Promise<{ subscriptionId: string }> };
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const { subscriptionId } = await context.params;
   const input = requestSchema.safeParse(await request.json());
   if (!input.success) return NextResponse.json({ error: "إجراء الاشتراك غير صالح." }, { status: 400 });
 
-  const { data: current, error: currentError } = await supabase
+  const { data: current, error: currentError } = await db
     .from("celebria_subscriptions")
     .select("id, venue_id, status, current_period_end")
     .eq("id", subscriptionId)
@@ -45,7 +45,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   } else {
     patch = { status: "past_due" };
   }
-  const { error } = await supabase
+  const { error } = await db
     .from("celebria_subscriptions")
     .update(patch)
     .eq("id", subscriptionId)

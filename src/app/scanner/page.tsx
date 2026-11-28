@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 import { scannerLogin } from "./actions";
 import { ScannerClient } from "./scanner-client";
 
@@ -10,10 +10,10 @@ type ScannerPageProps = {
 
 export default async function ScannerPage({ searchParams }: ScannerPageProps) {
   const params = await searchParams;
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) {
     return (
       <main className="flex min-h-screen items-center justify-center px-5 py-12">
@@ -29,7 +29,7 @@ export default async function ScannerPage({ searchParams }: ScannerPageProps) {
       </main>
     );
   }
-  const { data: role, error } = await supabase.rpc("get_my_role");
+  const { data: role, error } = await db.call("get_my_role");
   if (error) {
     throw new Error(`تعذر التحقق من دور المستخدم: ${error.message}`);
   }

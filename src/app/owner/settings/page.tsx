@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { PrintButton } from "@/components/print-button";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 import { updateVenueSettings, requestPlanChange } from "./actions";
 import { VenueLocationPicker } from "../venue-location-picker";
 
@@ -23,11 +23,11 @@ function usd(value: number | string) {
 
 export default async function OwnerSettingsPage({ searchParams }: SettingsPageProps) {
   const params = await searchParams;
-  const supabase = await createClient();
-  const { data: authResult } = await supabase.auth.getUser();
+  const db = await createDatabaseClient();
+  const { data: authResult } = await db.auth.getUser();
   if (!authResult.user) redirect("/owner");
 
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id, name, max_capacity, location_lat, location_lng")
     .eq("owner_id", authResult.user.id)
@@ -35,7 +35,7 @@ export default async function OwnerSettingsPage({ searchParams }: SettingsPagePr
   if (venueError) throw new Error(`تعذر تحميل بيانات الصالة: ${venueError.message}`);
   if (!venue) redirect("/owner?setup=1");
 
-  const paymentsQuery = supabase
+  const paymentsQuery = db
     .from("celebria_payments")
     .select("id, subscription_id, amount, currency, status, target_plan_id, billing_cycle, created_at")
     .eq("venue_id", venue.id)
@@ -47,7 +47,7 @@ export default async function OwnerSettingsPage({ searchParams }: SettingsPagePr
     : null;
   const [{ data: subscription, error: subscriptionError }, { data: plans, error: plansError }, { data: payments, error: paymentsError }] =
     await Promise.all([
-    supabase
+    db
       .from("celebria_subscriptions")
       .select("id, plan_id, billing_cycle, status, current_period_start, current_period_end")
       .eq("venue_id", venue.id)
@@ -55,7 +55,7 @@ export default async function OwnerSettingsPage({ searchParams }: SettingsPagePr
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
-    supabase
+    db
       .from("celebria_plans")
       .select("id, name, price_monthly, price_yearly, is_active")
       .eq("is_active", true)
@@ -72,7 +72,7 @@ export default async function OwnerSettingsPage({ searchParams }: SettingsPagePr
     invoice?.target_plan_id,
   ].filter((id): id is string => Boolean(id));
   const { data: referencedPlans, error: referencedPlansError } = relevantPlanIds.length
-    ? await supabase.from("celebria_plans").select("id, name, price_monthly, price_yearly").in("id", relevantPlanIds)
+    ? await db.table("celebria_plans").select("id, name, price_monthly, price_yearly").in("id", relevantPlanIds)
     : { data: [], error: null };
   if (referencedPlansError) throw new Error(`تعذر تحميل تفاصيل الخطط: ${referencedPlansError.message}`);
 

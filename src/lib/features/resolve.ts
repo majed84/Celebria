@@ -27,11 +27,11 @@ export function normalizeFeatureMap(value: unknown): FeatureMap {
 }
 
 export async function resolveVenueFeature(
-  supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>,
+  db: Awaited<ReturnType<typeof import("@/lib/db/client").createDatabaseClient>>,
   venueId: string,
   key: FeatureKey,
 ) {
-  const { data, error } = await supabase.rpc("celebria_is_feature_enabled", {
+  const { data, error } = await db.call("celebria_is_feature_enabled", {
     p_venue_id: venueId,
     p_feature_key: key,
   });

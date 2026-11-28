@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { registerOwner } from "@/lib/auth/session";
+import { createServiceClient } from "@/lib/db/client";
+import { createDatabaseClient } from "@/lib/db/client";
 
 const venueSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -31,30 +32,23 @@ export async function ownerSignup(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const ownerName = String(formData.get("owner_name") ?? "").trim();
-  if (!parsed.success || !email || password.length < 8 || ownerName.length < 2) {
+  if (!parsed.success || !z.string().email().safeParse(email).success || password.length < 12 || ownerName.length < 2) {
     redirect("/owner?error=invalid");
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
+  const { user, error } = await registerOwner({
     email,
     password,
-    options: { data: { full_name: ownerName } },
+    fullName: ownerName,
+    venue: {
+      name: parsed.data.name,
+      maxCapacity: parsed.data.max_capacity,
+      locationLat: parsed.data.location_lat,
+      locationLng: parsed.data.location_lng,
+    },
   });
-  if (error || !data.user) {
+  if (error || !user) {
     redirect("/owner?error=signup");
-  }
-  if (!data.session) {
-    redirect("/owner?confirm=1");
-  }
-
-  const { error: venueError } = await supabase.from("celebria_venues").insert({
-    ...parsed.data,
-    owner_id: data.user.id,
-  });
-  if (venueError) {
-    await supabase.auth.signOut();
-    redirect("/owner?error=venue");
   }
   redirect("/owner");
 }
@@ -62,8 +56,8 @@ export async function ownerSignup(formData: FormData) {
 export async function ownerLogin(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const db = await createDatabaseClient();
+  const { error } = await db.auth.signInWithPassword({ email, password });
   if (error) {
     redirect("/owner?error=login");
   }
@@ -80,14 +74,14 @@ export async function createVenue(formData: FormData) {
   if (!parsed.success) {
     redirect("/owner?error=invalid");
   }
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) {
     redirect("/owner");
   }
-  const { data: existing, error: existingError } = await supabase
+  const { data: existing, error: existingError } = await db
     .from("celebria_venues")
     .select("id")
     .eq("owner_id", user.id)
@@ -98,7 +92,7 @@ export async function createVenue(formData: FormData) {
   if (existing) {
     redirect("/owner");
   }
-  const { error } = await supabase
+  const { error } = await db
     .from("celebria_venues")
     .insert({ ...parsed.data, owner_id: user.id });
   if (error) {
@@ -112,7 +106,7 @@ export async function createScanner(formData: FormData) {
     .object({
       name: z.string().trim().min(2).max(120),
       phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/),
-      password: z.string().min(8).max(72),
+      password: z.string().min(12).max(72),
     })
     .safeParse({
       name: formData.get("name"),
@@ -122,14 +116,14 @@ export async function createScanner(formData: FormData) {
   if (!input.success) {
     redirect("/owner?error=scanner");
   }
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) {
     redirect("/owner");
   }
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id, status")
     .eq("owner_id", user.id)
@@ -143,17 +137,17 @@ export async function createScanner(formData: FormData) {
   if (venue.status !== "active") {
     redirect("/owner?error=suspended");
   }
-  const admin = createAdminClient();
+  const admin = createServiceClient();
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     phone: input.data.phone,
     phone_confirm: true,
     password: input.data.password,
-    user_metadata: { full_name: input.data.name },
+    user_metadata: { full_name: input.data.name, role: "scanner" },
   });
   if (createError || !created.user) {
     redirect("/owner?error=scanner");
   }
-  const { error: memberError } = await admin.from("celebria_venue_members").insert({
+  const { error: memberError } = await admin.table("celebria_venue_members").insert({
     venue_id: venue.id,
     user_id: created.user.id,
     role: "scanner",

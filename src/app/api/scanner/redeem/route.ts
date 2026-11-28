@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 
 const requestSchema = z.object({ token: z.string().uuid() });
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (authError || !user) {
     return NextResponse.json({ error: "يلزم تسجيل الدخول لموظف الاستقبال." }, { status: 401 });
   }
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (!input.success) {
     return NextResponse.json({ error: "رمز غير معروف." }, { status: 400 });
   }
-  const { data, error } = await supabase.rpc("celebria_redeem_login_qr", {
+  const { data, error } = await db.call("celebria_redeem_login_qr", {
     p_login_token: input.data.token,
   });
   if (error) {

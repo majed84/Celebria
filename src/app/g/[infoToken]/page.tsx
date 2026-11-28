@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Card } from "@/components/ui/card";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 import { sendCongratulations } from "./actions";
 import { GiftCheckout } from "./gift-checkout";
 
@@ -30,8 +30,8 @@ export default async function GuestInfoPage({ params, searchParams }: GuestInfoP
   if (!token.success) {
     notFound();
   }
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("celebria_guest_invitation", {
+  const db = await createDatabaseClient();
+  const { data, error } = await db.call("celebria_guest_invitation", {
     p_info_token: token.data,
   });
   if (error) {

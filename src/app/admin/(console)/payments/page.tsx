@@ -10,12 +10,12 @@ const paymentLabels: Record<string, string> = {
 };
 
 export default async function AdminPaymentsPage() {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const [{ data: payments, error: paymentsError }, { data: venues, error: venuesError }, { data: subscriptions, error: subscriptionsError }] =
     await Promise.all([
-      supabase.from("celebria_payments").select("id, venue_id, subscription_id, amount, currency, status, gateway, gateway_ref, paid_at, created_at").order("created_at", { ascending: false }).limit(500),
-      supabase.from("celebria_venues").select("id, name"),
-      supabase.from("celebria_subscriptions").select("id, venue_id").is("archived_at", null).order("created_at", { ascending: false }).limit(500),
+      db.table("celebria_payments").select("id, venue_id, subscription_id, amount, currency, status, gateway, gateway_ref, paid_at, created_at").order("created_at", { ascending: false }).limit(500),
+      db.table("celebria_venues").select("id, name"),
+      db.table("celebria_subscriptions").select("id, venue_id").is("archived_at", null).order("created_at", { ascending: false }).limit(500),
     ]);
   if (paymentsError || venuesError || subscriptionsError) {
     throw new Error(`تعذر تحميل سجل المدفوعات: ${paymentsError?.message ?? venuesError?.message ?? subscriptionsError?.message}`);

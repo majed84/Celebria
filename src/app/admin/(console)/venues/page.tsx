@@ -21,12 +21,12 @@ const subscriptionLabels: Record<string, string> = {
 
 export default async function AdminVenuesPage({ searchParams }: VenuesPageProps) {
   const filters = await searchParams;
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const [{ data: venues, error: venuesError }, { data: subscriptions, error: subscriptionsError }, { data: plans, error: plansError }] =
     await Promise.all([
-      supabase.from("celebria_venues").select("id, name, status, subscription_status, created_at").neq("status", "archived").order("created_at", { ascending: false }).limit(500),
-      supabase.from("celebria_subscriptions").select("venue_id, plan_id, status, current_period_end").is("archived_at", null).order("created_at", { ascending: false }).limit(1000),
-      supabase.from("celebria_plans").select("id, name").order("name"),
+      db.table("celebria_venues").select("id, name, status, subscription_status, created_at").neq("status", "archived").order("created_at", { ascending: false }).limit(500),
+      db.table("celebria_subscriptions").select("venue_id, plan_id, status, current_period_end").is("archived_at", null).order("created_at", { ascending: false }).limit(1000),
+      db.table("celebria_plans").select("id, name").order("name"),
     ]);
   if (venuesError || subscriptionsError || plansError) {
     throw new Error(`تعذر تحميل قائمة الصالات: ${venuesError?.message ?? subscriptionsError?.message ?? plansError?.message}`);

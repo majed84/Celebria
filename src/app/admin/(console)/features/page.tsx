@@ -17,13 +17,13 @@ const featureLabels: Record<(typeof FEATURE_KEYS)[number], string> = {
 };
 
 export default async function AdminFeaturesPage() {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const [{ data: plansRaw, error: plansError }, { data: subscriptionsRaw, error: subscriptionsError }, { data: overridesRaw, error: overridesError }, { data: venuesRaw, error: venuesError }] =
     await Promise.all([
-      supabase.from("celebria_plans").select("id, name, features, is_active").order("name"),
-      supabase.from("celebria_subscriptions").select("venue_id, plan_id, status").is("archived_at", null).in("status", ["trial", "active"]),
-      supabase.from("celebria_venue_features").select("venue_id, feature_key, enabled"),
-      supabase.from("celebria_venues").select("id, name").neq("status", "archived"),
+      db.table("celebria_plans").select("id, name, features, is_active").order("name"),
+      db.table("celebria_subscriptions").select("venue_id, plan_id, status").is("archived_at", null).in("status", ["trial", "active"]),
+      db.table("celebria_venue_features").select("venue_id, feature_key, enabled"),
+      db.table("celebria_venues").select("id, name").neq("status", "archived"),
     ]);
   if (plansError || subscriptionsError || overridesError || venuesError) {
     throw new Error(`تعذر تحميل كتالوج المزايا: ${plansError?.message ?? subscriptionsError?.message ?? overridesError?.message ?? venuesError?.message}`);

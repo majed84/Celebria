@@ -4,23 +4,23 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { resolveVenueFeature } from "@/lib/features/resolve";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 
 export async function groomLogin(formData: FormData) {
   const phone = String(formData.get("phone") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const groomId = String(formData.get("groom_id") ?? "");
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ phone, password });
+  const db = await createDatabaseClient();
+  const { error } = await db.auth.signInWithPassword({ phone, password });
   if (error) {
     redirect("/groom?error=login");
   }
   if (groomId) {
     const {
       data: { user },
-    } = await supabase.auth.getUser();
+    } = await db.auth.getUser();
     if (!user || user.id !== groomId) {
-      await supabase.auth.signOut();
+      await db.auth.signOut();
       redirect("/groom?error=login");
     }
     redirect(`/groom?groom=${encodeURIComponent(groomId)}`);
@@ -29,14 +29,14 @@ export async function groomLogin(formData: FormData) {
 }
 
 async function getGroomBooking(bookingId: string) {
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) {
     redirect("/groom");
   }
-  const { data: booking, error } = await supabase
+  const { data: booking, error } = await db
     .from("celebria_bookings")
     .select("id, venue_id")
     .eq("id", bookingId)
@@ -48,14 +48,14 @@ async function getGroomBooking(bookingId: string) {
   if (!booking) {
     redirect("/groom?error=booking");
   }
-  return { supabase, user, booking };
+  return { db, user, booking };
 }
 
 async function requireGuestManagement(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  db: Awaited<ReturnType<typeof createDatabaseClient>>,
   venueId: string,
 ) {
-  const enabled = await resolveVenueFeature(supabase, venueId, "guest_management");
+  const enabled = await resolveVenueFeature(db, venueId, "guest_management");
   if (!enabled) redirect("/groom?error=feature");
 }
 
@@ -72,9 +72,9 @@ export async function addGuest(bookingId: string, formData: FormData) {
   if (!input.success) {
     redirect("/groom?error=guest");
   }
-  const { supabase, user, booking } = await getGroomBooking(bookingId);
-  await requireGuestManagement(supabase, booking.venue_id);
-  const { error } = await supabase.from("celebria_guests").insert({
+  const { db, user, booking } = await getGroomBooking(bookingId);
+  await requireGuestManagement(db, booking.venue_id);
+  const { error } = await db.table("celebria_guests").insert({
     booking_id: bookingId,
     groom_id: user.id,
     name: input.data.name,
@@ -92,9 +92,9 @@ export async function updateGuest(bookingId: string, guestId: string, formData: 
   if (!name.success || phone.length > 20) {
     redirect("/groom?error=guest");
   }
-  const { supabase, user, booking } = await getGroomBooking(bookingId);
-  await requireGuestManagement(supabase, booking.venue_id);
-  const { data, error } = await supabase
+  const { db, user, booking } = await getGroomBooking(bookingId);
+  await requireGuestManagement(db, booking.venue_id);
+  const { data, error } = await db
     .from("celebria_guests")
     .update({ name: name.data, phone: phone || null })
     .eq("id", guestId)
@@ -112,9 +112,9 @@ export async function updateGuest(bookingId: string, guestId: string, formData: 
 }
 
 export async function deleteGuest(bookingId: string, guestId: string) {
-  const { supabase, user, booking } = await getGroomBooking(bookingId);
-  await requireGuestManagement(supabase, booking.venue_id);
-  const { data, error } = await supabase
+  const { db, user, booking } = await getGroomBooking(bookingId);
+  await requireGuestManagement(db, booking.venue_id);
+  const { data, error } = await db
     .from("celebria_guests")
     .delete()
     .eq("id", guestId)
@@ -137,9 +137,9 @@ export async function updateInvitation(bookingId: string, formData: FormData) {
   if (message.length > 1000 || !["classic", "floral", "modern"].includes(design)) {
     redirect("/groom?error=invitation");
   }
-  const { supabase, user, booking } = await getGroomBooking(bookingId);
-  const branded = await resolveVenueFeature(supabase, booking.venue_id, "qr_branding");
-  const { error } = await supabase
+  const { db, user, booking } = await getGroomBooking(bookingId);
+  const branded = await resolveVenueFeature(db, booking.venue_id, "qr_branding");
+  const { error } = await db
     .from("celebria_bookings")
     .update({
       invitation_message: message || null,
@@ -159,8 +159,8 @@ export async function submitCongratulations(infoToken: string, formData: FormDat
   if (!token.success || !text.success) {
     redirect(`/g/${encodeURIComponent(infoToken)}?error=congratulation`);
   }
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("celebria_submit_congratulation", {
+  const db = await createDatabaseClient();
+  const { error } = await db.call("celebria_submit_congratulation", {
     p_info_token: token.data,
     p_text: text.data,
   });

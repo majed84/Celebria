@@ -22,13 +22,13 @@ const patchSchema = z.object({
 type RouteContext = { params: Promise<{ planId: string }> };
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const { planId } = await context.params;
   const input = patchSchema.safeParse(await request.json());
   if (!input.success || Object.keys(input.data ?? {}).length === 0) {
     return NextResponse.json({ error: "بيانات تعديل الخطة غير صالحة." }, { status: 400 });
   }
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("celebria_plans")
     .update(input.data)
     .eq("id", planId)
@@ -48,9 +48,9 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const { planId } = await context.params;
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("celebria_plans")
     .update({ is_active: false })
     .eq("id", planId)

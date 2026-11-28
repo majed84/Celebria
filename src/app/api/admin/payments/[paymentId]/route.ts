@@ -5,9 +5,9 @@ import { requireAdmin } from "@/lib/auth/requireAdmin";
 type RouteContext = { params: Promise<{ paymentId: string }> };
 
 export async function PATCH(_request: Request, context: RouteContext) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const { paymentId } = await context.params;
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("celebria_payments")
     .update({ status: "paid", paid_at: new Date().toISOString() })
     .eq("id", paymentId)

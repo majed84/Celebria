@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/client";
+import { createDatabaseClient } from "@/lib/db/client";
 
 const venueSettingsSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -44,10 +44,10 @@ export async function updateVenueSettings(formData: FormData) {
   });
   if (!parsed.success) redirect("/owner/settings?error=venue");
 
-  const supabase = await createClient();
-  const { data: authResult } = await supabase.auth.getUser();
+  const db = await createDatabaseClient();
+  const { data: authResult } = await db.auth.getUser();
   if (!authResult.user) redirect("/owner");
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id")
     .eq("owner_id", authResult.user.id)
@@ -55,7 +55,7 @@ export async function updateVenueSettings(formData: FormData) {
   if (venueError) throw new Error(`تعذر التحقق من ملكية الصالة: ${venueError.message}`);
   if (!venue) redirect("/owner?setup=1");
 
-  const { error } = await supabase
+  const { error } = await db
     .from("celebria_venues")
     .update(parsed.data)
     .eq("id", venue.id)
@@ -76,10 +76,10 @@ export async function requestPlanChange(formData: FormData) {
   });
   if (!input.success) redirect("/owner/settings?error=plan");
 
-  const supabase = await createClient();
-  const { data: authResult } = await supabase.auth.getUser();
+  const db = await createDatabaseClient();
+  const { data: authResult } = await db.auth.getUser();
   if (!authResult.user) redirect("/owner");
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id")
     .eq("owner_id", authResult.user.id)
@@ -87,7 +87,7 @@ export async function requestPlanChange(formData: FormData) {
   if (venueError) throw new Error(`تعذر التحقق من ملكية الصالة: ${venueError.message}`);
   if (!venue) redirect("/owner?setup=1");
 
-  const { data: subscription, error: subscriptionError } = await supabase
+  const { data: subscription, error: subscriptionError } = await db
     .from("celebria_subscriptions")
     .select("id, plan_id, status")
     .eq("venue_id", venue.id)
@@ -101,7 +101,7 @@ export async function requestPlanChange(formData: FormData) {
   }
   if (subscription.plan_id === input.data.plan_id) redirect("/owner/settings?error=same");
 
-  const { data: pendingPayment, error: pendingError } = await supabase
+  const { data: pendingPayment, error: pendingError } = await db
     .from("celebria_payments")
     .select("id")
     .eq("venue_id", venue.id)
@@ -112,7 +112,7 @@ export async function requestPlanChange(formData: FormData) {
   if (pendingError) throw new Error(`تعذر التحقق من طلب تغيير الاشتراك: ${pendingError.message}`);
   if (pendingPayment) redirect(`/owner/settings?invoice=${pendingPayment.id}`);
 
-  const { data: plan, error: planError } = await supabase
+  const { data: plan, error: planError } = await db
     .from("celebria_plans")
     .select("id, name, price_monthly, price_yearly")
     .eq("id", input.data.plan_id)
@@ -123,7 +123,7 @@ export async function requestPlanChange(formData: FormData) {
 
   const amount = Number(input.data.billing_cycle === "monthly" ? plan.price_monthly : plan.price_yearly);
   if (amount === 0) {
-    const admin = createAdminClient();
+    const admin = createServiceClient();
     const period = getPeriodDates(input.data.billing_cycle);
     const { error } = await admin
       .from("celebria_subscriptions")
@@ -141,7 +141,7 @@ export async function requestPlanChange(formData: FormData) {
     redirect("/owner/settings?saved=1");
   }
 
-  const admin = createAdminClient();
+  const admin = createServiceClient();
   const { data: payment, error: paymentError } = await admin
     .from("celebria_payments")
     .insert({
@@ -157,7 +157,7 @@ export async function requestPlanChange(formData: FormData) {
     .select("id")
     .single();
   if (paymentError?.code === "23505") {
-    const { data: existingPayment, error: existingPaymentError } = await supabase
+    const { data: existingPayment, error: existingPaymentError } = await db
       .from("celebria_payments")
       .select("id")
       .eq("venue_id", venue.id)

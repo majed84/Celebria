@@ -12,13 +12,13 @@ const requestSchema = z.discriminatedUnion("action", [
 type RouteContext = { params: Promise<{ venueId: string }> };
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const { venueId } = await context.params;
   const input = requestSchema.safeParse(await request.json());
   if (!input.success) {
     return NextResponse.json({ error: "بيانات الإجراء غير صالحة." }, { status: 400 });
   }
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id")
     .eq("id", venueId)
@@ -28,10 +28,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   if (input.data.action === "suspend" || input.data.action === "reactivate") {
     const status = input.data.action === "suspend" ? "suspended" : "active";
-    const { error } = await supabase.from("celebria_venues").update({ status }).eq("id", venueId);
+    const { error } = await db.table("celebria_venues").update({ status }).eq("id", venueId);
     if (error) throw new Error(`تعذر تحديث حالة الصالة: ${error.message}`);
   } else {
-    const { data: plan, error: planError } = await supabase
+    const { data: plan, error: planError } = await db
       .from("celebria_plans")
       .select("id, is_active")
       .eq("id", input.data.planId)
@@ -40,7 +40,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (!plan || !plan.is_active) {
       return NextResponse.json({ error: "الخطة غير موجودة أو غير مفعلة." }, { status: 400 });
     }
-    const { data: subscription, error: subscriptionError } = await supabase
+    const { data: subscription, error: subscriptionError } = await db
       .from("celebria_subscriptions")
       .select("id")
       .eq("venue_id", venueId)
@@ -60,8 +60,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       trial_ends_at: null,
     };
     const { error } = subscription
-      ? await supabase.from("celebria_subscriptions").update(subscriptionPatch).eq("id", subscription.id).eq("venue_id", venueId)
-      : await supabase.from("celebria_subscriptions").insert({ venue_id: venueId, ...subscriptionPatch });
+      ? await db.table("celebria_subscriptions").update(subscriptionPatch).eq("id", subscription.id).eq("venue_id", venueId)
+      : await db.table("celebria_subscriptions").insert({ venue_id: venueId, ...subscriptionPatch });
     if (error) throw new Error(`تعذر تغيير خطة الصالة: ${error.message}`);
   }
 

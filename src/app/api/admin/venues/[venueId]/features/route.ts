@@ -16,13 +16,13 @@ const inputSchema = z.object({
 type RouteContext = { params: Promise<{ venueId: string }> };
 
 export async function POST(request: Request, context: RouteContext) {
-  const { supabase, admin } = await requireAdmin();
+  const { db, admin } = await requireAdmin();
   const { venueId } = await context.params;
   const input = inputSchema.safeParse(await request.json());
   if (!input.success) {
     return NextResponse.json({ error: "بيانات الميزة غير صالحة." }, { status: 400 });
   }
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id")
     .eq("id", venueId)
@@ -30,7 +30,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (venueError) throw new Error(`تعذر التحقق من الصالة: ${venueError.message}`);
   if (!venue) return NextResponse.json({ error: "الصالة غير موجودة." }, { status: 404 });
 
-  const { error } = await supabase.from("celebria_venue_features").upsert(
+  const { error } = await db.table("celebria_venue_features").upsert(
     {
       venue_id: venueId,
       feature_key: input.data.featureKey,

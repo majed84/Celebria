@@ -1,18 +1,18 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 
 export async function requireAdmin() {
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   if (authError || !user) {
     redirect("/admin/login");
   }
 
-  const { data: admin, error } = await supabase
+  const { data: admin, error } = await db
     .from("celebria_admins")
     .select("id, display_name")
     .eq("user_id", user.id)
@@ -25,20 +25,20 @@ export async function requireAdmin() {
     redirect("/admin/login");
   }
 
-  return { supabase, user, admin };
+  return { db, user, admin };
 }
 
 export async function requireAdminApi() {
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (authError || !user) {
     return { error: "يلزم تسجيل الدخول كمسؤول.", status: 401 as const };
   }
 
-  const { data: admin, error } = await supabase
+  const { data: admin, error } = await db
     .from("celebria_admins")
     .select("id, display_name")
     .eq("user_id", user.id)
@@ -49,5 +49,5 @@ export async function requireAdminApi() {
   if (!admin) {
     return { error: "غير مصرح.", status: 403 as const };
   }
-  return { supabase, user, admin };
+  return { db, user, admin };
 }

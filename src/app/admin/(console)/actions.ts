@@ -1,11 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 
 export async function adminSignOut() {
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signOut();
+  const db = await createDatabaseClient();
+  const { error } = await db.auth.signOut();
   if (error) {
     throw new Error(`تعذر تسجيل الخروج: ${error.message}`);
   }

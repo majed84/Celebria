@@ -4,8 +4,8 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { resolveVenueFeature } from "@/lib/features/resolve";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/client";
+import { createDatabaseClient } from "@/lib/db/client";
 
 export type CreateBookingResult = {
   error: string | null;
@@ -53,11 +53,11 @@ export async function createBookingAction(
     return { error: "لا يمكن إنشاء حجز في تاريخ سابق.", success: null };
   }
 
-  const supabase = await createClient();
-  const { data: authResult } = await supabase.auth.getUser();
+  const db = await createDatabaseClient();
+  const { data: authResult } = await db.auth.getUser();
   if (!authResult.user) return { error: "انتهت الجلسة. سجّل الدخول مجددًا.", success: null };
 
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id, status")
     .eq("owner_id", authResult.user.id)
@@ -65,11 +65,11 @@ export async function createBookingAction(
   if (venueError) throw new Error(`تعذر تحميل بيانات الصالة: ${venueError.message}`);
   if (!venue) return { error: "لم يتم العثور على صالتك.", success: null };
   if (venue.status !== "active") return { error: "الصالة معلّقة ولا يمكن إنشاء حجز حاليًا.", success: null };
-  if (!(await resolveVenueFeature(supabase, venue.id, "realtime_calendar"))) {
+  if (!(await resolveVenueFeature(db, venue.id, "realtime_calendar"))) {
     return { error: "إدارة الحجوزات غير متاحة في اشتراك الصالة الحالي.", success: null };
   }
 
-  const admin = createAdminClient();
+  const admin = createServiceClient();
   let date = parsed.data.event_date;
   let startTime = parsed.data.start_time ?? "";
   let endTime = parsed.data.end_time ?? "";
@@ -103,7 +103,7 @@ export async function createBookingAction(
     return { error: "تعذر إنشاء حساب العريس. تحقق من رقم الجوال أو ربما يكون مستخدمًا مسبقًا.", success: null };
   }
 
-  const { error: groomError } = await admin.from("celebria_grooms").insert({
+  const { error: groomError } = await admin.table("celebria_grooms").insert({
     id: created.user.id,
     phone: parsed.data.phone,
     venue_id: venue.id,

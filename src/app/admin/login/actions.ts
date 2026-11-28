@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 
 export async function adminLogin(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
@@ -10,24 +10,24 @@ export async function adminLogin(formData: FormData) {
     redirect("/admin/login?error=missing");
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const db = await createDatabaseClient();
+  const { error } = await db.auth.signInWithPassword({ email, password });
   if (error) {
     redirect("/admin/login?error=invalid");
   }
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) {
     redirect("/admin/login?error=invalid");
   }
-  const { data: admin, error: adminError } = await supabase
+  const { data: admin, error: adminError } = await db
     .from("celebria_admins")
     .select("id")
     .eq("user_id", user.id)
     .maybeSingle();
   if (adminError || !admin) {
-    await supabase.auth.signOut();
+    await db.auth.signOut();
     redirect("/admin/login?error=invalid");
   }
   redirect("/admin");

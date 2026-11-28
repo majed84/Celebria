@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { Card } from "@/components/ui/card";
 import { resolveVenueFeature } from "@/lib/features/resolve";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 import { addGuest, deleteGuest, groomLogin, updateGuest, updateInvitation } from "./actions";
 
 type GroomPageProps = {
@@ -20,10 +20,10 @@ const errorText: Record<string, string> = {
 
 export default async function GroomPage({ searchParams }: GroomPageProps) {
   const params = await searchParams;
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md items-center px-5 py-12">
@@ -44,8 +44,8 @@ export default async function GroomPage({ searchParams }: GroomPageProps) {
 
   const [{ data: groom, error: groomError }, { data: booking, error: bookingError }] =
     await Promise.all([
-      supabase.from("celebria_grooms").select("id, venue_id").eq("id", user.id).maybeSingle(),
-      supabase.from("celebria_bookings").select("id, venue_id, event_date, start_time, end_time, invitation_message, invitation_design").eq("groom_id", user.id).maybeSingle(),
+      db.table("celebria_grooms").select("id, venue_id").eq("id", user.id).maybeSingle(),
+      db.table("celebria_bookings").select("id, venue_id, event_date, start_time, end_time, invitation_message, invitation_design").eq("groom_id", user.id).maybeSingle(),
     ]);
   if (groomError || bookingError) {
     throw new Error(`تعذر تحميل بيانات العريس: ${groomError?.message ?? bookingError?.message}`);
@@ -56,24 +56,24 @@ export default async function GroomPage({ searchParams }: GroomPageProps) {
 
   const [{ data: venueName, error: venueError }, { data: guests, error: guestsError }] =
     await Promise.all([
-      supabase.rpc("celebria_get_groom_venue_name", { p_venue_id: groom.venue_id }),
-      supabase.from("celebria_guests").select("id, name, phone, qr_login_token, qr_info_token").eq("booking_id", booking.id).eq("groom_id", user.id).order("created_at"),
+      db.call("celebria_get_groom_venue_name", { p_venue_id: groom.venue_id }),
+      db.table("celebria_guests").select("id, name, phone, qr_login_token, qr_info_token").eq("booking_id", booking.id).eq("groom_id", user.id).order("created_at"),
     ]);
   if (venueError || guestsError) {
     throw new Error(`تعذر تحميل الحجز والضيوف: ${venueError?.message ?? guestsError?.message}`);
   }
   const [giftsEnabled, qrBrandingEnabled, guestManagementEnabled] = await Promise.all([
-    resolveVenueFeature(supabase, groom.venue_id, "gifts"),
-    resolveVenueFeature(supabase, groom.venue_id, "qr_branding"),
-    resolveVenueFeature(supabase, groom.venue_id, "guest_management"),
+    resolveVenueFeature(db, groom.venue_id, "gifts"),
+    resolveVenueFeature(db, groom.venue_id, "qr_branding"),
+    resolveVenueFeature(db, groom.venue_id, "guest_management"),
   ]);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const pastEvent = new Date(`${booking.event_date}T${booking.end_time}`).getTime() < Date.now();
   const [{ data: attendance, error: attendanceError }, { data: gifts, error: giftsError }, { data: congratulations, error: congratulationsError }] = pastEvent
     ? await Promise.all([
-        supabase.from("celebria_login_logs").select("id, scanned_at, guest:celebria_guests!inner(id, name, booking_id)").eq("guest.booking_id", booking.id).order("scanned_at"),
-        giftsEnabled ? supabase.from("celebria_gifts").select("id, amount, payment_status").eq("booking_id", booking.id) : Promise.resolve({ data: [], error: null }),
-        supabase.from("celebria_congratulations").select("id, text, created_at").eq("booking_id", booking.id).order("created_at", { ascending: false }),
+        db.table("celebria_login_logs").select("id, scanned_at, guest:celebria_guests!inner(id, name, booking_id)").eq("guest.booking_id", booking.id).order("scanned_at"),
+        giftsEnabled ? db.table("celebria_gifts").select("id, amount, payment_status").eq("booking_id", booking.id) : Promise.resolve({ data: [], error: null }),
+        db.table("celebria_congratulations").select("id, text, created_at").eq("booking_id", booking.id).order("created_at", { ascending: false }),
       ])
     : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
   if (attendanceError || giftsError || congratulationsError) {
@@ -89,7 +89,7 @@ export default async function GroomPage({ searchParams }: GroomPageProps) {
     <main className="mx-auto max-w-5xl px-5 py-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div><p className="text-sm font-bold text-brand-600">Celebria</p><h1 className="mt-1 text-3xl font-bold">مرحبًا {String(user.user_metadata.full_name ?? "بك")}</h1></div>
-        <form action={async () => { "use server"; const client = await createClient(); await client.auth.signOut(); redirect("/groom"); }}><button className="rounded-lg border px-4 py-2 text-sm">تسجيل الخروج</button></form>
+        <form action={async () => { "use server"; const client = await createDatabaseClient(); await client.auth.signOut(); redirect("/groom"); }}><button className="rounded-lg border px-4 py-2 text-sm">تسجيل الخروج</button></form>
       </header>
       {params.error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{errorText[params.error] ?? "تعذر إكمال العملية."}</p> : null}
       <Card className="mt-6">

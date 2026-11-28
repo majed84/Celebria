@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { resolveVenueFeature } from "@/lib/features/resolve";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 import { BookingForm } from "../booking-form";
 
 type NewBookingPageProps = {
@@ -17,11 +17,11 @@ function isCalendarDate(value: string | undefined): value is string {
 
 export default async function NewBookingPage({ searchParams }: NewBookingPageProps) {
   const params = await searchParams;
-  const supabase = await createClient();
-  const { data: authResult } = await supabase.auth.getUser();
+  const db = await createDatabaseClient();
+  const { data: authResult } = await db.auth.getUser();
   if (!authResult.user) redirect("/owner");
 
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id, name, status")
     .eq("owner_id", authResult.user.id)
@@ -29,7 +29,7 @@ export default async function NewBookingPage({ searchParams }: NewBookingPagePro
   if (venueError) throw new Error(`تعذر تحميل بيانات الصالة: ${venueError.message}`);
   if (!venue) redirect("/owner?setup=1");
   if (venue.status !== "active") redirect("/owner?error=suspended");
-  if (!(await resolveVenueFeature(supabase, venue.id, "realtime_calendar"))) {
+  if (!(await resolveVenueFeature(db, venue.id, "realtime_calendar"))) {
     return <main className="mx-auto max-w-3xl px-5 py-10"><Card><p>إنشاء الحجوزات غير متاح في اشتراك الصالة الحالي.</p><Link className="mt-4 inline-block underline" href="/owner">العودة إلى التقويم</Link></Card></main>;
   }
 
@@ -37,7 +37,7 @@ export default async function NewBookingPage({ searchParams }: NewBookingPagePro
   const date = isCalendarDate(params.date) ? params.date : minimumDate;
   let slot: { id: string; event_date: string; start_time: string; end_time: string } | null = null;
   if (params.slot) {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from("celebria_bookings")
       .select("id, event_date, start_time, end_time, status")
       .eq("id", params.slot)
@@ -47,7 +47,12 @@ export default async function NewBookingPage({ searchParams }: NewBookingPagePro
     if (!data || data.status !== "available") {
       return <main className="mx-auto max-w-3xl px-5 py-10"><Card><p role="alert" className="text-red-700">هذا الموعد لم يعد متاحًا. حدّث التقويم لاختيار موعد آخر.</p><Link className="mt-4 inline-block underline" href="/owner">العودة إلى التقويم</Link></Card></main>;
     }
-    slot = data;
+    slot = {
+      id: data.id,
+      event_date: data.event_date,
+      start_time: data.start_time,
+      end_time: data.end_time,
+    };
   }
 
   return (

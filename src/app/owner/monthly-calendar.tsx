@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/browser";
 
 type Booking = {
   id: string;
@@ -16,7 +15,6 @@ type Booking = {
 type MonthlyCalendarProps = {
   bookings: Booking[];
   month: string;
-  venueId: string;
   realtimeEnabled: boolean;
 };
 
@@ -40,7 +38,7 @@ function monthDays(month: string) {
   });
 }
 
-export function MonthlyCalendar({ bookings, month, venueId, realtimeEnabled }: MonthlyCalendarProps) {
+export function MonthlyCalendar({ bookings, month, realtimeEnabled }: MonthlyCalendarProps) {
   const router = useRouter();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const days = useMemo(() => monthDays(month), [month]);
@@ -60,19 +58,9 @@ export function MonthlyCalendar({ bookings, month, venueId, realtimeEnabled }: M
 
   useEffect(() => {
     if (!realtimeEnabled) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`venue-bookings-${venueId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "celebria_bookings", filter: `venue_id=eq.${venueId}` },
-        () => router.refresh(),
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [router, venueId, realtimeEnabled]);
+    const timer = window.setInterval(() => router.refresh(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [router, realtimeEnabled]);
 
   const selectedBookings = selectedDate ? bookingsByDate.get(selectedDate) ?? [] : [];
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());

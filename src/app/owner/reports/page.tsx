@@ -1,28 +1,28 @@
 import { redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { resolveVenueFeature } from "@/lib/features/resolve";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 
 type GuestRow = { id: string; name: string; booking_id: string };
 type AttendanceRow = { id: string; guest_id: string; scanned_at: string };
 type GiftRow = { booking_id: string; amount: number; payment_status: string };
 
 export default async function OwnerReportsPage() {
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) redirect("/owner");
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id, name")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (venueError) throw new Error(`تعذر تحميل الصالة: ${venueError.message}`);
   if (!venue) redirect("/owner");
-  const exportEnabled = await resolveVenueFeature(supabase, venue.id, "reports_export");
+  const exportEnabled = await resolveVenueFeature(db, venue.id, "reports_export");
   const since = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
-  const { data: bookings, error: bookingsError } = await supabase
+  const { data: bookings, error: bookingsError } = await db
     .from("celebria_bookings")
     .select("id, event_date, start_time, status")
     .eq("venue_id", venue.id)
@@ -34,8 +34,8 @@ export default async function OwnerReportsPage() {
   const [{ data: guestsRaw, error: guestsError }, { data: giftsRaw, error: giftsError }] =
     bookingIds.length > 0
       ? await Promise.all([
-          supabase.from("celebria_guests").select("id, name, booking_id").in("booking_id", bookingIds),
-          supabase.from("celebria_gifts").select("booking_id, amount, payment_status").in("booking_id", bookingIds),
+          db.table("celebria_guests").select("id, name, booking_id").in("booking_id", bookingIds),
+          db.table("celebria_gifts").select("booking_id, amount, payment_status").in("booking_id", bookingIds),
         ])
       : [{ data: [], error: null }, { data: [], error: null }];
   if (guestsError || giftsError) {
@@ -44,7 +44,7 @@ export default async function OwnerReportsPage() {
   const guests = (guestsRaw ?? []) as GuestRow[];
   const guestIds = guests.map((guest) => guest.id);
   const { data: attendanceRaw, error: attendanceError } = guestIds.length
-    ? await supabase.from("celebria_login_logs").select("id, guest_id, scanned_at").in("guest_id", guestIds)
+    ? await db.table("celebria_login_logs").select("id, guest_id, scanned_at").in("guest_id", guestIds)
     : { data: [], error: null };
   if (attendanceError) throw new Error(`تعذر تحميل سجلات الدخول: ${attendanceError.message}`);
   const attendance = (attendanceRaw ?? []) as AttendanceRow[];

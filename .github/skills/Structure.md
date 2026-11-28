@@ -1,37 +1,30 @@
-celebria/
-├── .github/
-│   └── skills/
-│       ├── database-schema.md          # محدّث
-│       ├── auth-rbac.md                # محدّث (دور super_admin)
-│       ├── qr-lifecycle.md
-│       ├── payment-integration.md
-│       └── admin-platform.md           # 🆕
-├── src/
-│   ├── app/
-│   │   ├── (public)/
-│   │   ├── (venue-owner)/
-│   │   ├── (groom)/
-│   │   ├── (scanner)/
-│   │   ├── (admin)/                    # 🆕
-│   │   │   ├── layout.tsx              # قالب الإدارة (شريط جانبي + حماية)
-│   │   │   ├── admin/
-│   │   │   │   ├── page.tsx            # لوحة القيادة (Metrics)
-│   │   │   │   ├── venues/
-│   │   │   │   │   ├── page.tsx        # قائمة الصالات + بحث + فلترة
-│   │   │   │   │   └── [id]/page.tsx   # تفاصيل صالة + تفعيل مزاياها
-│   │   │   │   ├── subscriptions/
-│   │   │   │   │   ├── page.tsx        # كل الاشتراكات
-│   │   │   │   │   └── plans/page.tsx  # إدارة الخطط والأسعار
-│   │   │   │   ├── features/page.tsx   # كتالوج المزايا (Feature Flags)
-│   │   │   │   ├── payments/page.tsx   # سجل المدفوعات والفواتير
-│   │   │   │   └── settings/page.tsx   # إعدادات المنصة العامة
-│   │   └── api/
-│   │       └── admin/                  # 🆕 نقاط نهاية الإدارة (محمية)
-│   ├── components/
-│   │   └── admin/                      # 🆕 مكونات الإدارة
-│   └── middleware.ts                   # محدّث (حماية /admin)
-└── supabase/
-    ├── migrations/
-    │   └── 0003_admin_platform.sql     # 🆕 جداول وسياسات الإدارة
-    └── functions/
-        └── expire-subscriptions/       # 🆕 وظيفة مجدولة للانتهاء التلقائي
+# بنية مشروع Celebria
+
+## التقنية
+- Next.js App Router وTypeScript للواجهة وطبقة الخادم.
+- PostgreSQL محلي أو مستضاف عبر `DATABASE_URL`، ومكتبة `pg` للاتصال.
+- ملفات المخطط والإصدارات في `db/migrations/`، تطبقها `scripts/db-migrate.ts`.
+- دخول التطبيق والجلسات في `src/lib/auth/`، واتصال قاعدة البيانات في `src/lib/db/`.
+- لا تعتمد على مزود قاعدة بيانات خارجي بعينه؛ الإعداد يعتمد على PostgreSQL القياسي.
+
+## مسارات مهمة
+- `src/app/`: صفحات التطبيق وServer Actions وRoute Handlers.
+- `src/lib/auth/`: كلمات المرور والجلسات والتحقق من صلاحية المسؤول.
+- `src/lib/db/`: تجمع اتصالات PostgreSQL وطبقة الاستعلامات.
+- `db/migrations/`: ملفات SQL مرقمة لا تعدّل بعد تطبيقها.
+- `scripts/db-migrate.ts`: تطبيق الهجرات بترتيبها مع سجل وقفل PostgreSQL.
+- `scripts/seed-admin.ts`: إنشاء المسؤول الأول والخطط الافتراضية.
+- `.github/skills/`: توثيق قواعد التطوير وسلوك الميزات.
+
+## تهيئة قاعدة بيانات جديدة
+1. أنشئ قاعدة PostgreSQL فارغة واضبط `DATABASE_URL` في `.env.local`.
+2. نفّذ `npm run db:setup` لتطبيق الهجرات وإنشاء المسؤول والخطط.
+3. شغّل التطبيق باستخدام `npm run dev`.
+
+تطبيق المخطط خطوة نشر صريحة؛ لا تشغّل الهجرات تلقائيًا عند بدء كل نسخة من التطبيق.
+
+## مبادئ التنفيذ
+- نفّذ عمليات الكتابة المترابطة ضمن معاملة واحدة.
+- اجعل صلاحيات المستأجر والتحقق من الملكية على الخادم، ولا تثق بمعرفات يرسلها المتصفح.
+- لا تعرض كلمات المرور أو أسرار الاتصال للعميل.
+- أضف هجرة جديدة لكل تغيير بعد تطبيق إصدار سابق.

@@ -16,11 +16,11 @@ const actionLabels: Record<string, string> = {
 };
 
 export default async function AdminAuditPage() {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const [{ data: logs, error: logsError }, { data: admins, error: adminsError }] =
     await Promise.all([
-      supabase.from("celebria_admin_audit_log").select("id, admin_id, action, target_type, target_id, metadata, created_at").order("created_at", { ascending: false }).limit(500),
-      supabase.from("celebria_admins").select("id, display_name"),
+      db.table("celebria_admin_audit_log").select("id, admin_id, action, target_type, target_id, metadata, created_at").order("created_at", { ascending: false }).limit(500),
+      db.table("celebria_admins").select("id, display_name"),
     ]);
   if (logsError || adminsError) {
     throw new Error(`تعذر تحميل سجل التدقيق: ${logsError?.message ?? adminsError?.message}`);

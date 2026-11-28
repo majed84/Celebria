@@ -10,7 +10,7 @@ export default async function AdminSettingsPage() {
         <h2 className="font-bold">حساب المسؤول</h2>
         <p className="mt-2 text-sm text-stone-600">{admin.display_name}</p>
         <p className="mt-4 text-sm leading-7 text-stone-600">
-          تُدار مفاتيح الخدمات في إعدادات البيئة على الخادم. لا تتضمن لوحة الإدارة إنشاء حساب مسؤول؛ أضف المسؤولين يدويًا إلى جدول الإدارة عبر أداة آمنة في Supabase.
+          تُدار مفاتيح الخدمات في إعدادات البيئة على الخادم. لا تتضمن لوحة الإدارة إنشاء حساب مسؤول؛ أضف المسؤول الأول باستخدام `npm run seed:admin`.
         </p>
       </Card>
     </div>

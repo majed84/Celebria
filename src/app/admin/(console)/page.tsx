@@ -7,7 +7,7 @@ function monthStart(date: Date) {
 }
 
 export default async function AdminDashboardPage() {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const today = new Date().toISOString().slice(0, 10);
   const weekEnd = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const monthStartDate = monthStart(new Date());
@@ -16,11 +16,11 @@ export default async function AdminDashboardPage() {
   const chartRangeDate = monthStart(chartRangeStart);
   const [{ count: venueCount, error: venueError }, { count: activeCount, error: activeError }, { data: payments, error: paymentsError }, { count: renewalCount, error: renewalError }, { data: expiring, error: expiringError }] =
     await Promise.all([
-      supabase.from("celebria_venues").select("id", { count: "exact", head: true }).neq("status", "archived"),
-      supabase.from("celebria_subscriptions").select("id", { count: "exact", head: true }).eq("status", "active").is("archived_at", null),
-      supabase.from("celebria_payments").select("amount, created_at").eq("status", "paid").gte("created_at", `${chartRangeDate}T00:00:00.000Z`),
-      supabase.from("celebria_subscriptions").select("id", { count: "exact", head: true }).in("status", ["trial", "active"]).is("archived_at", null).gte("current_period_end", today).lte("current_period_end", weekEnd),
-      supabase.from("celebria_subscriptions").select("id, venue_id, status, current_period_end").in("status", ["trial", "active", "past_due"]).is("archived_at", null).lt("current_period_end", today).limit(10),
+      db.table("celebria_venues").select("id", { count: "exact", head: true }).neq("status", "archived"),
+      db.table("celebria_subscriptions").select("id", { count: "exact", head: true }).eq("status", "active").is("archived_at", null),
+      db.table("celebria_payments").select("amount, created_at").eq("status", "paid").gte("created_at", `${chartRangeDate}T00:00:00.000Z`),
+      db.table("celebria_subscriptions").select("id", { count: "exact", head: true }).in("status", ["trial", "active"]).is("archived_at", null).gte("current_period_end", today).lte("current_period_end", weekEnd),
+      db.table("celebria_subscriptions").select("id, venue_id, status, current_period_end").in("status", ["trial", "active", "past_due"]).is("archived_at", null).lt("current_period_end", today).limit(10),
     ]);
   if (venueError || activeError || paymentsError || renewalError || expiringError) {
     throw new Error(`تعذر تحميل مؤشرات المنصة: ${venueError?.message ?? activeError?.message ?? paymentsError?.message ?? renewalError?.message ?? expiringError?.message}`);
@@ -40,7 +40,7 @@ export default async function AdminDashboardPage() {
   });
   const expiredVenueIds = [...new Set((expiring ?? []).map((subscription) => subscription.venue_id))];
   const { data: venues, error: venuesError } = expiredVenueIds.length
-    ? await supabase.from("celebria_venues").select("id, name").in("id", expiredVenueIds)
+    ? await db.table("celebria_venues").select("id, name").in("id", expiredVenueIds)
     : { data: [], error: null };
   if (venuesError) throw new Error(`تعذر تحميل أسماء الصالات المنتهية: ${venuesError.message}`);
   const venueNames = new Map((venues ?? []).map((venue) => [venue.id, venue.name]));

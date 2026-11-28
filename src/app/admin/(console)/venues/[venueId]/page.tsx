@@ -32,14 +32,14 @@ const subscriptionStatusLabels: Record<string, string> = {
 
 export default async function AdminVenueDetailsPage({ params }: VenueDetailsProps) {
   const { venueId } = await params;
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const [{ data: venue, error: venueError }, { data: subscription, error: subscriptionError }, { data: plans, error: plansError }, { data: overridesRaw, error: overridesError }, { count: bookingCount, error: bookingError }] =
     await Promise.all([
-      supabase.from("celebria_venues").select("id, name, status, location_lat, location_lng, max_capacity, owner_id, created_at").eq("id", venueId).maybeSingle(),
-      supabase.from("celebria_subscriptions").select("id, plan_id, status, current_period_start, current_period_end, trial_ends_at").eq("venue_id", venueId).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-      supabase.from("celebria_plans").select("id, name, features, is_active").order("name"),
-      supabase.from("celebria_venue_features").select("feature_key, enabled, override_reason").eq("venue_id", venueId),
-      supabase.from("celebria_bookings").select("id", { count: "exact", head: true }).eq("venue_id", venueId),
+      db.table("celebria_venues").select("id, name, status, location_lat, location_lng, max_capacity, owner_id, created_at").eq("id", venueId).maybeSingle(),
+      db.table("celebria_subscriptions").select("id, plan_id, status, current_period_start, current_period_end, trial_ends_at").eq("venue_id", venueId).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      db.table("celebria_plans").select("id, name, features, is_active").order("name"),
+      db.table("celebria_venue_features").select("feature_key, enabled, override_reason").eq("venue_id", venueId),
+      db.table("celebria_bookings").select("id", { count: "exact", head: true }).eq("venue_id", venueId),
     ]);
   if (venueError || subscriptionError || plansError || overridesError || bookingError) {
     throw new Error(`تعذر تحميل تفاصيل الصالة: ${venueError?.message ?? subscriptionError?.message ?? plansError?.message ?? overridesError?.message ?? bookingError?.message}`);

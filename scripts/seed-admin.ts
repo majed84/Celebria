@@ -1,125 +1,62 @@
-import { loadEnvConfig } from "@next/env";
-import { createClient } from "@supabase/supabase-js";
+import { pool } from "../src/lib/db/pool";
+import { hashPassword } from "../src/lib/auth/password";
 
 async function main() {
-  loadEnvConfig(process.cwd());
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const firstAdminUserId = process.env.SUPER_ADMIN_USER_ID;
-  const firstAdminName = process.env.SUPER_ADMIN_NAME ?? "مسؤول المنصة";
-  const firstAdminEmail = process.env.SUPER_ADMIN_EMAIL;
-  const firstAdminPassword = process.env.SUPER_ADMIN_PASSWORD;
-
-  if (
-    !supabaseUrl ||
-    !serviceRoleKey ||
-    (!firstAdminUserId && (!firstAdminEmail || !firstAdminPassword))
-  ) {
+  const email = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.SUPER_ADMIN_PASSWORD;
+  const displayName = process.env.SUPER_ADMIN_NAME?.trim() || "مسؤول المنصة";
+  if (!email || !password || password.length < 12) {
     throw new Error(
-      "يجب تعيين رابط Supabase ومفتاح الخدمة، ثم SUPER_ADMIN_USER_ID أو SUPER_ADMIN_EMAIL وSUPER_ADMIN_PASSWORD.",
+      "عيّن SUPER_ADMIN_EMAIL وكلمة مرور قوية بطول 12 حرفًا على الأقل في .env.local.",
     );
   }
 
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  const passwordHash = await hashPassword(password);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `INSERT INTO celebria_users(email, password_hash, full_name, role)
+       VALUES ($1, $2, $3, 'super_admin')
+       ON CONFLICT (email) DO UPDATE SET role = 'super_admin'
+       RETURNING id`,
+      [email, passwordHash, displayName],
+    );
+    const userId = rows[0]?.id;
+    if (!userId) throw new Error("تعذر إنشاء مستخدم الإدارة.");
 
-  const plans = [
-    {
-      name: "Basic",
-      price_monthly: 199,
-      price_yearly: 1990,
-      max_guests_per_booking: 150,
-      features: {
-        gifts: false,
-        sms: false,
-        reports_export: false,
-        qr_branding: false,
-        guest_management: true,
-        realtime_calendar: true,
-      },
-    },
-    {
-      name: "Pro",
-      price_monthly: 499,
-      price_yearly: 4990,
-      max_guests_per_booking: 500,
-      features: {
-        gifts: true,
-        sms: true,
-        reports_export: true,
-        qr_branding: true,
-        guest_management: true,
-        realtime_calendar: true,
-      },
-    },
-    {
-      name: "Enterprise",
-      price_monthly: 1499,
-      price_yearly: 14990,
-      max_guests_per_booking: 3000,
-      features: {
-        gifts: true,
-        sms: true,
-        reports_export: true,
-        qr_branding: true,
-        guest_management: true,
-        realtime_calendar: true,
-      },
-    },
-  ];
+    await client.query(
+      `INSERT INTO celebria_admins(user_id, display_name)
+       VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET display_name = EXCLUDED.display_name`,
+      [userId, displayName],
+    );
 
-  const { error: plansError } = await supabase
-    .from("celebria_plans")
-    .upsert(plans, { onConflict: "name" });
-  if (plansError) {
-    throw new Error(`تعذر إنشاء الخطط الافتراضية: ${plansError.message}`);
-  }
-
-  let firstAdminId: string;
-  if (firstAdminUserId) {
-    const { data: userResult, error: userError } =
-      await supabase.auth.admin.getUserById(firstAdminUserId);
-    if (userError || !userResult.user) {
-      throw new Error(
-        `تعذر العثور على مستخدم Supabase الأول: ${userError?.message ?? "المستخدم غير موجود."}`,
+    const planValues = [
+      ["Basic", 199, 1990, 150, { gifts: false, sms: false, reports_export: false, qr_branding: false, guest_management: true, realtime_calendar: true }],
+      ["Pro", 499, 4990, 500, { gifts: true, sms: true, reports_export: true, qr_branding: true, guest_management: true, realtime_calendar: true }],
+      ["Enterprise", 1499, 14990, 3000, { gifts: true, sms: true, reports_export: true, qr_branding: true, guest_management: true, realtime_calendar: true }],
+    ] as const;
+    for (const [name, monthly, yearly, guestLimit, features] of planValues) {
+      await client.query(
+        `INSERT INTO celebria_plans(name, price_monthly, price_yearly, max_guests_per_booking, features)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (name) DO NOTHING`,
+        [name, monthly, yearly, guestLimit, JSON.stringify(features)],
       );
     }
-    firstAdminId = userResult.user.id;
-  } else {
-    const { data: userResult, error: userError } =
-      await supabase.auth.admin.createUser({
-        email: firstAdminEmail,
-        password: firstAdminPassword,
-        email_confirm: true,
-        user_metadata: { full_name: firstAdminName },
-      });
-    if (userError || !userResult.user) {
-      throw new Error(
-        `تعذر إنشاء مستخدم المسؤول الأول: ${userError?.message ?? "لم يُنشأ المستخدم."}`,
-      );
-    }
-    firstAdminId = userResult.user.id;
-    console.info(`معرّف مستخدم المسؤول الأول: ${firstAdminId}`);
+    await client.query("COMMIT");
+    console.info(`Admin and default plans are ready for ${email}.`);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
   }
-
-  const { error: adminError } = await supabase.from("celebria_admins").upsert(
-    {
-      user_id: firstAdminId,
-      display_name: firstAdminName,
-      permissions: {},
-    },
-    { onConflict: "user_id" },
-  );
-  if (adminError) {
-    throw new Error(`تعذر إنشاء مسؤول المنصة: ${adminError.message}`);
-  }
-
-  console.info("تم تجهيز الخطط الافتراضية وحساب المسؤول الأول.");
 }
 
 main().catch((error: unknown) => {
-  console.error(error);
+  console.error("Admin seeding failed.", error);
   process.exitCode = 1;
 });

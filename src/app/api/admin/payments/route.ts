@@ -9,12 +9,12 @@ const createPaymentSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const input = createPaymentSchema.safeParse(await request.json());
   if (!input.success) {
     return NextResponse.json({ error: "بيانات الدفعة غير صالحة." }, { status: 400 });
   }
-  const { data: subscription, error: subscriptionError } = await supabase
+  const { data: subscription, error: subscriptionError } = await db
     .from("celebria_subscriptions")
     .select("id, venue_id")
     .eq("id", input.data.subscriptionId)
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (subscriptionError) throw new Error(`تعذر التحقق من الاشتراك: ${subscriptionError.message}`);
   if (!subscription) return NextResponse.json({ error: "الاشتراك غير موجود." }, { status: 404 });
 
-  const { error } = await supabase.from("celebria_payments").insert({
+  const { error } = await db.table("celebria_payments").insert({
     subscription_id: subscription.id,
     venue_id: subscription.venue_id,
     amount: input.data.amount,

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createServiceClient } from "@/lib/db/client";
 
 const webhookSchema = z.object({
   Data: z.object({
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "تعذر التحقق من حالة الفاتورة." }, { status: 502 });
   }
 
-  const admin = createAdminClient();
+  const admin = createServiceClient();
   const { data: gift, error: giftError } = await admin
     .from("celebria_gifts")
     .select("id, booking_id, amount")

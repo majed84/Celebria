@@ -1,28 +1,28 @@
 import { NextResponse } from "next/server";
 import { resolveVenueFeature } from "@/lib/features/resolve";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 
 function csvCell(value: string | number) {
   return `"${String(value).replace(/"/g, '""')}"`;
 }
 
 export async function GET() {
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
   if (!user) return NextResponse.json({ error: "يلزم تسجيل الدخول." }, { status: 401 });
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (venueError) throw new Error(`تعذر تحميل الصالة: ${venueError.message}`);
   if (!venue) return NextResponse.json({ error: "الصالة غير موجودة." }, { status: 404 });
-  const enabled = await resolveVenueFeature(supabase, venue.id, "reports_export");
+  const enabled = await resolveVenueFeature(db, venue.id, "reports_export");
   if (!enabled) return NextResponse.json({ error: "ميزة تصدير التقارير غير متاحة." }, { status: 403 });
 
-  const { data: bookings, error: bookingsError } = await supabase
+  const { data: bookings, error: bookingsError } = await db
     .from("celebria_bookings")
     .select("id, event_date, start_time")
     .eq("venue_id", venue.id)
@@ -32,8 +32,8 @@ export async function GET() {
   const ids = (bookings ?? []).map((booking) => booking.id);
   const [{ data: guests, error: guestsError }, { data: gifts, error: giftsError }] = ids.length
     ? await Promise.all([
-        supabase.from("celebria_guests").select("id, booking_id, name").in("booking_id", ids),
-        supabase.from("celebria_gifts").select("booking_id, amount, payment_status").in("booking_id", ids),
+        db.table("celebria_guests").select("id, booking_id, name").in("booking_id", ids),
+        db.table("celebria_gifts").select("booking_id, amount, payment_status").in("booking_id", ids),
       ])
     : [{ data: [], error: null }, { data: [], error: null }];
   if (guestsError || giftsError) {
@@ -41,7 +41,7 @@ export async function GET() {
   }
   const guestIds = (guests ?? []).map((guest) => guest.id);
   const { data: logs, error: logsError } = guestIds.length
-    ? await supabase.from("celebria_login_logs").select("guest_id, scanned_at").in("guest_id", guestIds)
+    ? await db.table("celebria_login_logs").select("guest_id, scanned_at").in("guest_id", guestIds)
     : { data: [], error: null };
   if (logsError) throw new Error(`تعذر تحميل سجلات الدخول: ${logsError.message}`);
 

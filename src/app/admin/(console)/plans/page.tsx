@@ -5,11 +5,11 @@ import { FEATURE_KEYS } from "@/lib/features";
 import { normalizeFeatureMap } from "@/lib/features/resolve";
 
 export default async function AdminPlansPage() {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const [{ data: plans, error: plansError }, { data: subscriptions, error: subscriptionsError }] =
     await Promise.all([
-      supabase.from("celebria_plans").select("id, name, price_monthly, price_yearly, max_guests_per_booking, features, is_active, created_at").order("price_monthly"),
-      supabase.from("celebria_subscriptions").select("plan_id, status").is("archived_at", null).in("status", ["trial", "active"]),
+      db.table("celebria_plans").select("id, name, price_monthly, price_yearly, max_guests_per_booking, features, is_active, created_at").order("price_monthly"),
+      db.table("celebria_subscriptions").select("plan_id, status").is("archived_at", null).in("status", ["trial", "active"]),
     ]);
   if (plansError || subscriptionsError) {
     throw new Error(`تعذر تحميل الخطط: ${plansError?.message ?? subscriptionsError?.message}`);

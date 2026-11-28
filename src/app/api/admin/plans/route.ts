@@ -22,12 +22,12 @@ const planSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const { supabase } = await requireAdmin();
+  const { db } = await requireAdmin();
   const input = planSchema.safeParse(await request.json());
   if (!input.success) {
     return NextResponse.json({ error: "تحقق من بيانات الخطة ومزاياها." }, { status: 400 });
   }
-  const { error } = await supabase.from("celebria_plans").insert({
+  const { error } = await db.table("celebria_plans").insert({
     ...input.data,
     is_active: input.data.is_active ?? true,
   });

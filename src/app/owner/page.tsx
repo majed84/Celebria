@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { createClient } from "@/lib/supabase/server";
+import { createDatabaseClient } from "@/lib/db/client";
 import { resolveVenueFeature } from "@/lib/features/resolve";
 import { ownerLogin, ownerSignup, createVenue, createScanner } from "./actions";
 import { MonthlyCalendar } from "./monthly-calendar";
@@ -12,7 +12,7 @@ type OwnerPageProps = {
 };
 
 const errorMessages: Record<string, string> = {
-  invalid: "تحقق من البيانات المدخلة، ويجب ألا تقل كلمة المرور عن 8 أحرف.",
+  invalid: "تحقق من البيانات المدخلة، ويجب ألا تقل كلمة المرور عن 12 حرفًا.",
   signup: "تعذر إنشاء الحساب. قد يكون البريد مستخدمًا مسبقًا.",
   venue: "تعذر حفظ بيانات الصالة. حاول مرة أخرى.",
   login: "تعذر تسجيل الدخول؛ تحقق من البريد وكلمة المرور.",
@@ -39,10 +39,10 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
   const monthStart = `${month}-01`;
   const [year, monthNumber] = month.split("-").map(Number);
   const nextMonthStart = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 10);
-  const supabase = await createClient();
+  const db = await createDatabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   if (!user) {
     return (
@@ -69,7 +69,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
               <input name="owner_name" required minLength={2} placeholder="اسم صاحب الصالة" className="rounded-lg border p-2.5" />
               <input name="venue_name" required minLength={2} placeholder="اسم الصالة" className="rounded-lg border p-2.5" />
               <input name="email" type="email" required placeholder="البريد الإلكتروني" className="rounded-lg border p-2.5" />
-              <input name="password" type="password" required minLength={8} placeholder="كلمة المرور (8 أحرف على الأقل)" className="rounded-lg border p-2.5" />
+              <input name="password" type="password" required minLength={12} placeholder="كلمة المرور (12 حرفًا على الأقل)" className="rounded-lg border p-2.5" />
               <input name="max_capacity" type="number" min={1} max={10000} required placeholder="السعة القصوى بالكراسي" className="rounded-lg border p-2.5" />
               <VenueLocationPicker />
               <button className="rounded-lg bg-brand-600 p-2.5 font-semibold text-white">إنشاء الحساب</button>
@@ -88,7 +88,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
     );
   }
 
-  const { data: venue, error: venueError } = await supabase
+  const { data: venue, error: venueError } = await db
     .from("celebria_venues")
     .select("id, name, max_capacity, subscription_status, status")
     .eq("owner_id", user.id)
@@ -115,7 +115,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
 
   const [{ data: bookings, error: bookingsError }, { count: totalBookings, error: countError }, { data: subscription, error: subscriptionError }] =
     await Promise.all([
-      supabase
+      db
         .from("celebria_bookings")
         .select("id, event_date, start_time, end_time, status, groom_id")
         .eq("venue_id", venue.id)
@@ -123,15 +123,15 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
         .lt("event_date", nextMonthStart)
         .order("event_date")
         .order("start_time"),
-      supabase.from("celebria_bookings").select("id", { count: "exact", head: true }).eq("venue_id", venue.id),
-      supabase.from("celebria_subscriptions").select("status, current_period_end, plan_id").eq("venue_id", venue.id).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      db.table("celebria_bookings").select("id", { count: "exact", head: true }).eq("venue_id", venue.id),
+      db.table("celebria_subscriptions").select("status, current_period_end, plan_id").eq("venue_id", venue.id).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
   if (bookingsError || countError || subscriptionError) {
     throw new Error(`تعذر تحميل مؤشرات الصالة: ${bookingsError?.message ?? countError?.message ?? subscriptionError?.message}`);
   }
   const [exportEnabled, realtimeEnabled] = await Promise.all([
-    resolveVenueFeature(supabase, venue.id, "reports_export"),
-    resolveVenueFeature(supabase, venue.id, "realtime_calendar"),
+    resolveVenueFeature(db, venue.id, "reports_export"),
+    resolveVenueFeature(db, venue.id, "realtime_calendar"),
   ]);
   const daysToEnd = subscription
     ? Math.ceil((new Date(`${subscription.current_period_end}T00:00:00`).getTime() - Date.now()) / 86400000)
@@ -148,7 +148,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/owner/settings" className="rounded-lg border px-4 py-2 text-sm font-semibold">إعدادات الصالة والاشتراك</Link>
-          <form action={async () => { "use server"; const client = await createClient(); await client.auth.signOut(); redirect("/owner"); }}>
+          <form action={async () => { "use server"; const client = await createDatabaseClient(); await client.auth.signOut(); redirect("/owner"); }}>
             <button className="rounded-lg border px-4 py-2 text-sm">تسجيل الخروج</button>
           </form>
         </div>
@@ -171,7 +171,17 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
           {exportEnabled ? <a href="/api/owner/reports/export" className="rounded-lg border px-4 py-2 text-sm font-semibold">تصدير التقارير</a> : null}
         </div>
         <Card>
-          <MonthlyCalendar bookings={bookings ?? []} month={month} venueId={venue.id} realtimeEnabled={realtimeEnabled} />
+          <MonthlyCalendar
+            bookings={(bookings ?? []).map((booking) => ({
+              id: booking.id,
+              event_date: booking.event_date,
+              start_time: booking.start_time,
+              end_time: booking.end_time,
+              status: booking.status,
+            }))}
+            month={month}
+            realtimeEnabled={realtimeEnabled}
+          />
         </Card>
       </section>
       <section className="mt-8 grid gap-4 md:grid-cols-2">
@@ -185,7 +195,7 @@ export default async function OwnerPage({ searchParams }: OwnerPageProps) {
           <form action={createScanner} className="mt-3 grid gap-2">
             <input name="name" required minLength={2} placeholder="اسم الموظف" className="rounded-lg border p-2" />
             <input name="phone" type="tel" required placeholder="الجوال بصيغة +966..." className="rounded-lg border p-2" />
-            <input name="password" type="password" required minLength={8} placeholder="كلمة المرور" className="rounded-lg border p-2" />
+            <input name="password" type="password" required minLength={12} placeholder="كلمة المرور" className="rounded-lg border p-2" />
             <button className="rounded-lg border p-2 text-sm font-semibold">إنشاء حساب موظف الاستقبال</button>
           </form>
         </Card>
